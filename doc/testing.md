@@ -6,6 +6,10 @@
 
 Every module has a test file under `test/`: decimal parsing, arithmetic and every rounding mode at `2.5`, `3.5`, `10.005` and their negatives, money formatting and allocation, interest and amortization schedules, and card validation with public test PANs only. `test/dig_round1_boundary_test.gleam` and `test/dig_round9_boundary_test.gleam` probe the limits (JavaScript's safe-integer cap, empty and huge inputs). `test/dig_round11_range_test.gleam` pins the range of a decimal from both sides of each bound (exponent -28 and 15, coefficient 2^53 − 1, 1,000 bytes of input), feeds huge exponents, digit counts and inputs to `parse`, compares `divide` with an unbounded-integer oracle on Erlang, and checks `allocate` near 2^53 on both targets. `test/dig_round17_bounded_work_test.gleam` pins the work the interest functions do: the exact value stops at `tvm.exact_limbs` limbs, every bound keeps its precision for rates near 2^53 and near -1 over 1200 periods, ties still round from the exact value, and the `card` functions reject input over 1,000 bytes. `test/readme_test.gleam` runs the README examples, and `test/support.gleam` holds the `let assert` helpers for inputs known to be in range.
 
+## Public API
+
+`test/public_api.txt` lists every public type, constructor, constant and function signature, written by `scripts/public_api.py` from `gleam export package-interface`. CI and `just public-api-check` fail when the API no longer matches the file, so a removed function, a changed signature or a new constructor shows up in review. After an intended change, run `just public-api-update` and commit the file.
+
 ## Generated properties
 
 `test/property/` and `test/dig_round2_property_test.gleam` / `test/dig_round8_property_test.gleam` use metamon to check algebraic laws: commutativity, associativity and distributivity of decimal arithmetic, string round trips, `allocate` preserving the total, Luhn on an appended check digit, and an amortization schedule whose balance closes to zero.
