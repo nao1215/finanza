@@ -1,0 +1,147 @@
+// Public API of finanza, from `gleam export package-interface`.
+// Regenerate with `python3 scripts/public_api.py update` and review the diff:
+// a removed or changed line breaks callers, and so does a new constructor.
+
+module finanza/card
+  type Brand
+    Visa
+    Mastercard
+    AmericanExpress
+    Discover
+    Jcb
+    DinersClub
+    UnionPay
+    Unknown
+  type Expiry
+    Expiry(month: Int, year: Int)
+  type MaskOptions
+    MaskOptions(keep_first: Int, keep_last: Int, mask_character: String, group_size: Int, group_separator: String)
+  type ValidationError
+    EmptyInput
+    InvalidCharacter
+    InvalidLength(length: Int)
+    InvalidLuhn
+    UnknownBrand
+  const default_mask: MaskOptions
+  fn bin(String) -> Result(String, ValidationError)
+  fn brand_to_string(Brand) -> String
+  fn detect_brand(String) -> Brand
+  fn expiry_valid(Expiry, today: Expiry) -> Bool
+  fn last_four(String) -> Result(String, ValidationError)
+  fn luhn_valid(String) -> Bool
+  fn mask(String, with: MaskOptions) -> Result(String, ValidationError)
+  fn normalize(String) -> String
+  fn parse_expiry(String) -> Result(Expiry, Nil)
+  fn validate(String) -> Result(Brand, ValidationError)
+
+module finanza/decimal
+  type ArithmeticError
+    DivisionByZero
+    PrecisionExceeded
+  type Decimal
+  type ParseError
+    EmptyInput
+    InvalidCharacter(character: String, position: Int)
+    MultipleDecimalPoints
+    MultipleSigns
+    NoDigits
+    ParsedValueTooLarge
+    InputTooLong
+  type RoundingMode
+    HalfEven
+    HalfUp
+    HalfDown
+    Up
+    Down
+    Ceiling
+    Floor
+  fn absolute(Decimal) -> Decimal
+  fn add(Decimal, Decimal) -> Result(Decimal, ArithmeticError)
+  fn coefficient(Decimal) -> Int
+  fn compare(Decimal, Decimal) -> gleam/order.Order
+  fn divide(Decimal, Decimal, digits: Int, rounding: RoundingMode) -> Result(Decimal, ArithmeticError)
+  fn equal(Decimal, Decimal) -> Bool
+  fn exponent(Decimal) -> Int
+  fn format(Decimal, thousands: String, decimal_separator: String) -> String
+  fn from_float(Float) -> Result(Decimal, ParseError)
+  fn from_int(Int) -> Result(Decimal, Nil)
+  fn is_negative(Decimal) -> Bool
+  fn is_positive(Decimal) -> Bool
+  fn is_zero(Decimal) -> Bool
+  fn multiply(Decimal, Decimal) -> Result(Decimal, ArithmeticError)
+  fn negate(Decimal) -> Decimal
+  fn new(coefficient: Int, exponent: Int) -> Result(Decimal, Nil)
+  fn one() -> Decimal
+  fn parse(String) -> Result(Decimal, ParseError)
+  fn round(Decimal, digits: Int, rounding: RoundingMode) -> Result(Decimal, ArithmeticError)
+  fn subtract(Decimal, Decimal) -> Result(Decimal, ArithmeticError)
+  fn to_int(Decimal) -> Result(Int, Nil)
+  fn to_string(Decimal) -> String
+  fn zero() -> Decimal
+
+module finanza/interest
+  type InterestError
+    NegativePrincipal
+    RateBelowMinusOne
+    PeriodsOutOfRange
+    CompoundsOutOfRange
+    DigitsOutOfRange
+    ArithmeticFailed(finanza/decimal.ArithmeticError)
+  type Period
+    Period(index: Int, payment: finanza/decimal.Decimal, interest: finanza/decimal.Decimal, principal_paid: finanza/decimal.Decimal, balance: finanza/decimal.Decimal)
+  fn effective_annual_rate(nominal_rate: finanza/decimal.Decimal, compounds_per_year: Int, digits: Int) -> Result(finanza/decimal.Decimal, InterestError)
+  fn future_value(present: finanza/decimal.Decimal, rate_per_period: finanza/decimal.Decimal, periods: Int, digits: Int) -> Result(finanza/decimal.Decimal, InterestError)
+  fn payment(principal: finanza/decimal.Decimal, rate_per_period: finanza/decimal.Decimal, periods: Int, digits: Int) -> Result(finanza/decimal.Decimal, InterestError)
+  fn present_value(future: finanza/decimal.Decimal, rate_per_period: finanza/decimal.Decimal, periods: Int, digits: Int) -> Result(finanza/decimal.Decimal, InterestError)
+  fn schedule(principal: finanza/decimal.Decimal, rate_per_period: finanza/decimal.Decimal, periods: Int, digits: Int) -> Result(List(Period), InterestError)
+  fn simple(principal: finanza/decimal.Decimal, rate: finanza/decimal.Decimal, periods: Int, digits: Int) -> Result(finanza/decimal.Decimal, InterestError)
+
+module finanza/money
+  type Currency
+    Currency(code: String, exponent: Int, symbol: String, name: String)
+  type FormatOptions
+    FormatOptions(symbol_position: SymbolPosition, thousands_separator: String, decimal_separator: String, negative_style: NegativeStyle, show_currency_code: Bool, round_to_minor_units: Bool)
+  type Money
+    Money(amount: finanza/decimal.Decimal, currency: Currency)
+  type MoneyError
+    CurrencyMismatch(left: String, right: String)
+    EmptyRatios
+    NonPositiveRatio
+    ArithmeticFailed(finanza/decimal.ArithmeticError)
+  type NegativeStyle
+    MinusSign
+    Parentheses
+  type SymbolPosition
+    Prefix
+    Suffix
+    NoSymbol
+  const aud: Currency
+  const brl: Currency
+  const cad: Currency
+  const chf: Currency
+  const cny: Currency
+  const default_format: FormatOptions
+  const eur: Currency
+  const gbp: Currency
+  const hkd: Currency
+  const inr: Currency
+  const jpy: Currency
+  const krw: Currency
+  const mxn: Currency
+  const sgd: Currency
+  const usd: Currency
+  const zar: Currency
+  fn add(Money, Money) -> Result(Money, MoneyError)
+  fn allocate(Money, List(Int)) -> Result(List(Money), MoneyError)
+  fn compare(Money, Money) -> Result(gleam/order.Order, MoneyError)
+  fn divide(Money, by: finanza/decimal.Decimal, rounding: finanza/decimal.RoundingMode) -> Result(Money, MoneyError)
+  fn find_currency(String) -> Result(Currency, Nil)
+  fn format(Money, with: FormatOptions) -> String
+  fn from_major(Int, in: Currency) -> Result(Money, MoneyError)
+  fn from_minor(Int, in: Currency) -> Result(Money, MoneyError)
+  fn multiply(Money, by: finanza/decimal.Decimal, rounding: finanza/decimal.RoundingMode) -> Result(Money, MoneyError)
+  fn negate(Money) -> Money
+  fn subtract(Money, Money) -> Result(Money, MoneyError)
+  fn sum(List(Money), in: Currency) -> Result(Money, MoneyError)
+  fn to_minor(Money, rounding: finanza/decimal.RoundingMode) -> Result(Int, MoneyError)
+  fn to_string(Money) -> String
