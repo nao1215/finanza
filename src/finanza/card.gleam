@@ -243,10 +243,8 @@ fn digit_value(char: String) -> Result(Int, Nil) {
 /// number match, without the Luhn check. Use `validate` to check both.
 ///
 pub fn detect_brand(pan: String) -> Brand {
-  use <- bool.guard(when: too_long(pan) != Ok(Nil), return: Unknown)
-  let normalized = normalize(pan)
-  case digits_only(normalized) {
-    Ok(_) -> classify_brand(normalized)
+  case read_digits(pan) {
+    Ok(digits) -> classify_brand(digits)
     Error(InvalidCharacter)
     | Error(EmptyInput)
     | Error(InvalidLength(_))
@@ -370,36 +368,29 @@ pub fn brand_to_string(brand: Brand) -> String {
 /// ```
 ///
 pub fn validate(pan: String) -> Result(Brand, ValidationError) {
-  use _ <- result.try(too_long(pan))
-  let normalized = normalize(pan)
-  use <- bool.guard(when: normalized == "", return: Error(EmptyInput))
-  use _ <- result.try(digits_only(normalized))
-  let length = string.length(normalized)
+  use digits <- result.try(read_digits(pan))
+  let length = string.length(digits)
   use <- bool.guard(
     when: length < 12 || length > 19,
     return: Error(InvalidLength(length: length)),
   )
-  use <- bool.guard(when: !luhn_valid(normalized), return: Error(InvalidLuhn))
-  case classify_brand(normalized) {
+  use <- bool.guard(when: !luhn_valid(digits), return: Error(InvalidLuhn))
+  case classify_brand(digits) {
     Unknown -> Error(UnknownBrand)
     brand -> Ok(brand)
   }
 }
 
-fn digits_only(pan: String) -> Result(Nil, ValidationError) {
-  let bad =
-    pan
-    |> string.to_graphemes
-    |> list.any(fn(c) {
-      case digit_value(c) {
-        Ok(_) -> False
-        Error(Nil) -> True
-      }
-    })
-  case bad {
-    True -> Error(InvalidCharacter)
-    False -> Ok(Nil)
-  }
+// The normalized number, once it is known to be one or more digits.
+fn read_digits(pan: String) -> Result(String, ValidationError) {
+  use _ <- result.try(too_long(pan))
+  let normalized = normalize(pan)
+  use <- bool.guard(when: normalized == "", return: Error(EmptyInput))
+  use <- bool.guard(
+    when: !all_digits(string.to_graphemes(normalized)),
+    return: Error(InvalidCharacter),
+  )
+  Ok(normalized)
 }
 
 // --- Masking and extraction --------------------------------------------
@@ -419,18 +410,15 @@ pub fn mask(
   pan: String,
   with options: MaskOptions,
 ) -> Result(String, ValidationError) {
-  use _ <- result.try(too_long(pan))
-  let normalized = normalize(pan)
-  use <- bool.guard(when: normalized == "", return: Error(EmptyInput))
-  use _ <- result.try(digits_only(normalized))
-  let length = string.length(normalized)
+  use digits <- result.try(read_digits(pan))
+  let length = string.length(digits)
   let keep_first = clamp(value: options.keep_first, low: 0, high: length)
   let keep_last =
     clamp(value: options.keep_last, low: 0, high: length - keep_first)
   let mask_count = length - keep_first - keep_last
-  let first_block = string.slice(normalized, 0, keep_first)
+  let first_block = string.slice(digits, 0, keep_first)
   let mask_block = string.repeat(options.mask_character, mask_count)
-  let last_block = string.slice(normalized, length - keep_last, keep_last)
+  let last_block = string.slice(digits, length - keep_last, keep_last)
   let separator = case options.group_size <= 0 {
     True -> ""
     False -> options.group_separator
@@ -476,32 +464,26 @@ fn chunks_loop(
 /// Returns the last 4 digits of the normalized number.
 ///
 pub fn last_four(pan: String) -> Result(String, ValidationError) {
-  use _ <- result.try(too_long(pan))
-  let normalized = normalize(pan)
-  use <- bool.guard(when: normalized == "", return: Error(EmptyInput))
-  use _ <- result.try(digits_only(normalized))
-  let length = string.length(normalized)
+  use digits <- result.try(read_digits(pan))
+  let length = string.length(digits)
   use <- bool.guard(
     when: length < 4,
     return: Error(InvalidLength(length: length)),
   )
-  Ok(string.slice(normalized, length - 4, 4))
+  Ok(string.slice(digits, length - 4, 4))
 }
 
 /// Returns the first 6 digits of the normalized number, its bank
 /// identification number.
 ///
 pub fn bin(pan: String) -> Result(String, ValidationError) {
-  use _ <- result.try(too_long(pan))
-  let normalized = normalize(pan)
-  use <- bool.guard(when: normalized == "", return: Error(EmptyInput))
-  use _ <- result.try(digits_only(normalized))
-  let length = string.length(normalized)
+  use digits <- result.try(read_digits(pan))
+  let length = string.length(digits)
   use <- bool.guard(
     when: length < 6,
     return: Error(InvalidLength(length: length)),
   )
-  Ok(string.slice(normalized, 0, 6))
+  Ok(string.slice(digits, 0, 6))
 }
 
 // --- Expiry -------------------------------------------------------------

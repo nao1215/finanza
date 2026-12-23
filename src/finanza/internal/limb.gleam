@@ -137,19 +137,18 @@ pub fn add(a: #(Int, List(Int)), b: #(Int, List(Int))) -> #(Int, List(Int)) {
 /// `limbs` without the zero limbs at the most significant end.
 ///
 pub fn trim(limbs: List(Int)) -> List(Int) {
-  limbs
-  |> list.reverse
-  |> list.drop_while(fn(limb) { limb == 0 })
-  |> list.reverse
+  limbs |> most_significant_first |> list.reverse
 }
 
 /// How many digits are left once the leading zeros go: 0 for zero.
 ///
 pub fn significant(digits: List(Int)) -> Int {
-  digits
-  |> list.reverse
-  |> list.drop_while(fn(digit) { digit == 0 })
-  |> list.length
+  digits |> most_significant_first |> list.length
+}
+
+// The limbs or digits in the opposite order, without the leading zeros.
+fn most_significant_first(parts: List(Int)) -> List(Int) {
+  parts |> list.reverse |> list.drop_while(fn(part) { part == 0 })
 }
 
 // `scaled` collects the limbs most significant first.
