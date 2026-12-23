@@ -43,7 +43,7 @@ pub fn multiply(
   let exponent = decimal.exponent(a) + decimal.exponent(b)
   // A product within 2^53 - 1 whose exponent is in range is a Decimal
   // already, so `decimal.round` rounds it.
-  let small = case left == 0 || left <= limb.max_safe_coefficient / right {
+  let small = case left <= limb.max_safe_coefficient / right {
     True ->
       decimal.new(
         coefficient: decimal.coefficient(a) * decimal.coefficient(b),

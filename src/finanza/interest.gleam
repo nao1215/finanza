@@ -200,14 +200,15 @@ pub fn payment(
   use _ <- result.try(check_rate(rate))
   use _ <- result.try(check_periods(periods, minimum: 1))
   use _ <- result.try(check_digits(digits))
-  use <- bool.guard(when: decimal.is_zero(rate), return: {
-    use periods <- result.try(int_to_decimal(periods))
-    decimal.divide(
+  use <- bool.lazy_guard(when: decimal.is_zero(rate), return: fn() {
+    decimal.from_int(periods)
+    |> result.replace_error(decimal.PrecisionExceeded)
+    |> result.try(decimal.divide(
       principal,
-      periods,
-      digits: digits,
+      _,
+      digits:,
       rounding: decimal.HalfEven,
-    )
+    ))
     |> result.map_error(ArithmeticFailed)
   })
   // At -1, (1 + rate)^-periods divides by zero.
@@ -364,11 +365,6 @@ fn add_keeping_places(
 }
 
 // Internals ------------------------------------------------------------------
-
-fn int_to_decimal(value: Int) -> Result(Decimal, InterestError) {
-  decimal.from_int(value)
-  |> result.replace_error(ArithmeticFailed(decimal.PrecisionExceeded))
-}
 
 fn check_principal(principal: Decimal) -> Result(Nil, InterestError) {
   use <- bool.guard(
