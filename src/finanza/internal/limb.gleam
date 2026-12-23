@@ -1,5 +1,6 @@
 //// Exact arithmetic on non-negative integers of any size, for
-//// `finanza/decimal` and `finanza/internal/rounded`.
+//// `finanza/decimal` and `finanza/internal/rounded`, and the reading of
+//// one digit, which `finanza/card` shares.
 ////
 //// A coefficient is within 2^53 − 1, so the product of two, or a sum
 //// after one is scaled to the other's exponent, can pass what JavaScript
@@ -65,6 +66,24 @@ pub fn limbs(magnitude: Int) -> List(Int) {
 ///
 pub fn to_digits(limbs: List(Int)) -> List(Int) {
   list.flat_map(limbs, limb_to_digits(_, limb_digits, []))
+}
+
+/// The value of an ASCII digit.
+///
+pub fn digit_value(character: String) -> Result(Int, Nil) {
+  case character {
+    "0" -> Ok(0)
+    "1" -> Ok(1)
+    "2" -> Ok(2)
+    "3" -> Ok(3)
+    "4" -> Ok(4)
+    "5" -> Ok(5)
+    "6" -> Ok(6)
+    "7" -> Ok(7)
+    "8" -> Ok(8)
+    "9" -> Ok(9)
+    _ -> Error(Nil)
+  }
 }
 
 /// The value of digits listed least significant first, or `Error(Nil)`

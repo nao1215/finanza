@@ -364,7 +364,7 @@ fn parse_character(
     "-" -> parse_sign(state, next, -1)
     "." -> parse_dot(state, next)
     _ ->
-      case digit_value(character) {
+      case limb.digit_value(character) {
         Ok(value) -> Ok(parse_digit(next, value))
         Error(Nil) ->
           Error(InvalidCharacter(character:, position: state.position))
@@ -421,22 +421,6 @@ fn append_digit(digits: Int, places: Int, value: Int) -> Int {
   case digits > { max_safe_coefficient - value } / scale {
     True -> too_large
     False -> digits * scale + value
-  }
-}
-
-fn digit_value(character: String) -> Result(Int, Nil) {
-  case character {
-    "0" -> Ok(0)
-    "1" -> Ok(1)
-    "2" -> Ok(2)
-    "3" -> Ok(3)
-    "4" -> Ok(4)
-    "5" -> Ok(5)
-    "6" -> Ok(6)
-    "7" -> Ok(7)
-    "8" -> Ok(8)
-    "9" -> Ok(9)
-    _ -> Error(Nil)
   }
 }
 

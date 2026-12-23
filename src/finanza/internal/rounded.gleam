@@ -18,6 +18,8 @@ import gleam/result
 import finanza/decimal.{type Decimal, type RoundingMode}
 import finanza/internal/limb
 
+const exceeded = Error(decimal.PrecisionExceeded)
+
 /// Returns `a × b` rounded to `digits` places after the decimal point,
 /// with the same result as `decimal.round` gives for the exact product.
 ///
@@ -30,10 +32,7 @@ pub fn multiply(
   digits digits: Int,
   rounding mode: RoundingMode,
 ) -> Result(Decimal, decimal.ArithmeticError) {
-  use <- bool.guard(
-    when: out_of_range(digits),
-    return: Error(decimal.PrecisionExceeded),
-  )
+  use <- bool.guard(when: out_of_range(digits), return: exceeded)
   let left = int.absolute_value(decimal.coefficient(a))
   let right = int.absolute_value(decimal.coefficient(b))
   let sign = case decimal.is_negative(a) == decimal.is_negative(b) {
@@ -277,16 +276,13 @@ pub fn divide_round(
   digits digits: Int,
   rounding mode: RoundingMode,
 ) -> Result(Decimal, decimal.ArithmeticError) {
-  use <- bool.guard(
-    when: out_of_range(digits),
-    return: Error(decimal.PrecisionExceeded),
-  )
+  use <- bool.guard(when: out_of_range(digits), return: exceeded)
   use <- bool.guard(when: is_zero(a), return: at_places(0, digits))
   // The quotient has at least magnitude(a) - magnitude(b) + digits
   // digits, so from 17 it is past 2^53 - 1.
   use <- bool.guard(
     when: magnitude(a) - magnitude(b) + digits >= 17,
-    return: Error(decimal.PrecisionExceeded),
+    return: exceeded,
   )
   let sign = a.sign * b.sign
   let #(whole, remainder, divisor) = divide_at(a, b, -digits)
@@ -322,17 +318,11 @@ pub fn round(
   digits digits: Int,
   rounding mode: RoundingMode,
 ) -> Result(Decimal, decimal.ArithmeticError) {
-  use <- bool.guard(
-    when: out_of_range(digits),
-    return: Error(decimal.PrecisionExceeded),
-  )
+  use <- bool.guard(when: out_of_range(digits), return: exceeded)
   use <- bool.guard(when: is_zero(value), return: at_places(0, digits))
   // A value with 17 or more digits at `digits` places is out of range, so
   // its padding is not built.
-  use <- bool.guard(
-    when: magnitude(value) + digits > 16,
-    return: Error(decimal.PrecisionExceeded),
-  )
+  use <- bool.guard(when: magnitude(value) + digits > 16, return: exceeded)
   round_digits(
     limb.to_digits(value.limbs),
     value.exponent,

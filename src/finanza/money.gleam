@@ -16,6 +16,8 @@ import finanza/decimal
 import finanza/internal/limb
 import finanza/internal/rounded
 
+const exceeded = Error(ArithmeticFailed(decimal.PrecisionExceeded))
+
 /// A currency: its ISO 4217 code, the number of digits in its minor
 /// unit (2 for cents, 0 for yen), its symbol and its English name.
 ///
@@ -207,8 +209,8 @@ pub fn from_minor(
   units: Int,
   in currency: Currency,
 ) -> Result(Money, MoneyError) {
-  use places <- result.try(minor_places(currency))
-  decimal.new(coefficient: units, exponent: -places)
+  use <- bool.guard(when: !valid_exponent(currency), return: exceeded)
+  decimal.new(coefficient: units, exponent: -currency.exponent)
   |> result.replace_error(ArithmeticFailed(decimal.PrecisionExceeded))
   |> result.map(Money(_, currency))
 }
@@ -232,8 +234,8 @@ pub fn to_minor(
   money: Money,
   rounding mode: decimal.RoundingMode,
 ) -> Result(Int, MoneyError) {
-  use places <- result.try(minor_places(money.currency))
-  decimal.round(money.amount, digits: places, rounding: mode)
+  use <- bool.guard(when: !valid_exponent(money.currency), return: exceeded)
+  decimal.round(money.amount, digits: money.currency.exponent, rounding: mode)
   |> result.map(decimal.coefficient)
   |> result.map_error(ArithmeticFailed)
 }
@@ -241,14 +243,6 @@ pub fn to_minor(
 // Whether the currency's exponent is within 0 to 28.
 fn valid_exponent(currency: Currency) -> Bool {
   currency.exponent >= 0 && currency.exponent <= 28
-}
-
-fn minor_places(currency: Currency) -> Result(Int, MoneyError) {
-  use <- bool.guard(
-    when: !valid_exponent(currency),
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
-  )
-  Ok(currency.exponent)
 }
 
 // Arithmetic -----------------------------------------------------------------
@@ -284,7 +278,13 @@ fn combine(
   operation: fn(decimal.Decimal, decimal.Decimal) ->
     Result(decimal.Decimal, decimal.ArithmeticError),
 ) -> Result(Money, MoneyError) {
-  use _ <- result.try(check_same_currency(a, b))
+  use <- bool.guard(
+    when: a.currency.code != b.currency.code,
+    return: Error(CurrencyMismatch(
+      left: a.currency.code,
+      right: b.currency.code,
+    )),
+  )
   use amount <- result.try(
     operation(a.amount, b.amount) |> result.map_error(ArithmeticFailed),
   )
@@ -299,22 +299,8 @@ fn combine(
     || decimal.is_zero(b.amount)
     || decimal.exponent(amount)
     <= int.min(decimal.exponent(a.amount), decimal.exponent(b.amount))
-  use <- bool.guard(
-    when: !places_kept,
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
-  )
+  use <- bool.guard(when: !places_kept, return: exceeded)
   Ok(Money(amount, a.currency))
-}
-
-fn check_same_currency(a: Money, b: Money) -> Result(Nil, MoneyError) {
-  use <- bool.guard(
-    when: a.currency.code != b.currency.code,
-    return: Error(CurrencyMismatch(
-      left: a.currency.code,
-      right: b.currency.code,
-    )),
-  )
-  Ok(Nil)
 }
 
 /// Adds up amounts that are all in `currency`. An empty list sums to
@@ -352,8 +338,13 @@ pub fn multiply(
   by factor: decimal.Decimal,
   rounding mode: decimal.RoundingMode,
 ) -> Result(Money, MoneyError) {
-  use places <- result.try(minor_places(money.currency))
-  rounded.multiply(money.amount, factor, digits: places, rounding: mode)
+  use <- bool.guard(when: !valid_exponent(money.currency), return: exceeded)
+  rounded.multiply(
+    money.amount,
+    factor,
+    digits: money.currency.exponent,
+    rounding: mode,
+  )
   |> result.map(Money(_, money.currency))
   |> result.map_error(ArithmeticFailed)
 }
@@ -368,8 +359,13 @@ pub fn divide(
   by divisor: decimal.Decimal,
   rounding mode: decimal.RoundingMode,
 ) -> Result(Money, MoneyError) {
-  use places <- result.try(minor_places(money.currency))
-  decimal.divide(money.amount, divisor, digits: places, rounding: mode)
+  use <- bool.guard(when: !valid_exponent(money.currency), return: exceeded)
+  decimal.divide(
+    money.amount,
+    divisor,
+    digits: money.currency.exponent,
+    rounding: mode,
+  )
   |> result.map(Money(_, money.currency))
   |> result.map_error(ArithmeticFailed)
 }
@@ -383,7 +379,13 @@ pub fn negate(money: Money) -> Money {
 /// Compares two amounts in the same currency by value.
 ///
 pub fn compare(a: Money, b: Money) -> Result(order.Order, MoneyError) {
-  use _ <- result.try(check_same_currency(a, b))
+  use <- bool.guard(
+    when: a.currency.code != b.currency.code,
+    return: Error(CurrencyMismatch(
+      left: a.currency.code,
+      right: b.currency.code,
+    )),
+  )
   Ok(decimal.compare(a.amount, b.amount))
 }
 
@@ -423,7 +425,7 @@ pub fn allocate(
   let total_ratio = int.sum(ratios)
   use <- bool.guard(
     when: total_ratio > limb.max_safe_coefficient,
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
+    return: exceeded,
   )
   use units <- result.try(to_minor(money, rounding: decimal.HalfEven))
   let magnitude = int.absolute_value(units)

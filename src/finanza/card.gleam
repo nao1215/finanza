@@ -20,6 +20,8 @@ import gleam/list
 import gleam/result
 import gleam/string
 
+import finanza/internal/limb
+
 /// A card brand. `Unknown` means no prefix and length rule matched.
 ///
 pub type Brand {
@@ -165,7 +167,7 @@ fn fold_digit_grapheme(grapheme: String) -> String {
 ///
 pub fn luhn_valid(digits: String) -> Bool {
   use <- bool.guard(when: too_long(digits) != Ok(Nil), return: False)
-  case digits |> string.to_graphemes |> list.try_map(digit_value) {
+  case digits |> string.to_graphemes |> list.try_map(limb.digit_value) {
     Ok([_, ..] as values) -> luhn_sum(values) % 10 == 0
     Ok([]) | Error(Nil) -> False
   }
@@ -184,22 +186,6 @@ fn luhn_contribution(value: Int, index: Int) -> Int {
   let doubled = value * 2
   use <- bool.guard(when: doubled > 9, return: doubled - 9)
   doubled
-}
-
-fn digit_value(character: String) -> Result(Int, Nil) {
-  case character {
-    "0" -> Ok(0)
-    "1" -> Ok(1)
-    "2" -> Ok(2)
-    "3" -> Ok(3)
-    "4" -> Ok(4)
-    "5" -> Ok(5)
-    "6" -> Ok(6)
-    "7" -> Ok(7)
-    "8" -> Ok(8)
-    "9" -> Ok(9)
-    _ -> Error(Nil)
-  }
 }
 
 // --- Brand detection ----------------------------------------------------
@@ -340,7 +326,7 @@ fn read_digits(pan: String) -> Result(String, ValidationError) {
   use <- bool.guard(when: normalized == "", return: Error(EmptyInput))
   normalized
   |> string.to_graphemes
-  |> list.try_each(digit_value)
+  |> list.try_each(limb.digit_value)
   |> result.replace(normalized)
   |> result.replace_error(InvalidCharacter)
 }
