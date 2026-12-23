@@ -152,11 +152,11 @@ pub fn plus(a: Number, b: Number) -> Number {
 
 /// Keeps the `limbs` most significant limbs of the number, dropping the
 /// rest toward zero, or away from zero when `up` is set and a dropped
-/// limb is not zero. `limbs` of 0 keeps every limb.
+/// limb is not zero. `limbs` is 1 or more.
 ///
 pub fn truncate(value: Number, limbs count: Int, up up: Bool) -> Number {
   let length = list.length(value.limbs)
-  case count <= 0 || length <= count {
+  case length <= count {
     True -> value
     False -> {
       let #(dropped, kept) = list.split(value.limbs, length - count)

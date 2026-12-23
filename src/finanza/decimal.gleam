@@ -318,7 +318,6 @@ fn parse_plain_decimal(mantissa: String) -> Result(ParseState, ParseError) {
     zeros: 0,
     fraction_digits: 0,
     saw_dot: False,
-    saw_sign: False,
     saw_digit: False,
   ))
 }
@@ -334,7 +333,6 @@ type ParseState {
     zeros: Int,
     fraction_digits: Int,
     saw_dot: Bool,
-    saw_sign: Bool,
     saw_digit: Bool,
   )
 }
@@ -376,10 +374,6 @@ fn parse_character(
 
 fn finish_parse(state: ParseState) -> Result(ParseState, ParseError) {
   use <- bool.guard(when: !state.saw_digit, return: Error(NoDigits))
-  use <- bool.guard(
-    when: state.digits > max_safe_coefficient,
-    return: Error(ParsedValueTooLarge),
-  )
   Ok(state)
 }
 
@@ -388,11 +382,8 @@ fn parse_sign(
   next: ParseState,
   sign: Int,
 ) -> Result(ParseState, ParseError) {
-  use <- bool.guard(
-    when: state.position != 0 || state.saw_sign,
-    return: Error(MultipleSigns),
-  )
-  Ok(ParseState(..next, sign:, saw_sign: True))
+  use <- bool.guard(when: state.position != 0, return: Error(MultipleSigns))
+  Ok(ParseState(..next, sign:))
 }
 
 fn parse_dot(
@@ -410,7 +401,7 @@ fn parse_digit(next: ParseState, value: Int) -> ParseState {
   }
   // A zero only counts towards the trailing zeros, so a long run of
   // them does not build a huge integer. Past 2^53 - 1 the digits stay
-  // just above it.
+  // just above it, and `fit_parsed` rejects them.
   let #(digits, zeros) = case value, next.digits {
     0, _ -> #(next.digits, next.zeros + 1)
     _, 0 -> #(value, 0)
