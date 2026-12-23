@@ -485,3 +485,7 @@ pub fn expiry_valid_rejects_an_invalid_today_month_test() -> Nil {
 pub fn parse_expiry_accepts_month_one_test() -> Nil {
   assert card.parse_expiry("1/30") == Ok(card.Expiry(month: 1, year: 2030))
 }
+
+pub fn bin_accepts_exactly_6_digits_test() -> Nil {
+  assert card.bin("411111") == Ok("411111")
+}

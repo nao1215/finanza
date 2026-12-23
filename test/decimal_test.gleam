@@ -910,3 +910,30 @@ pub fn add_scales_by_15_places_test() -> Nil {
   assert decimal.add(decimal.one(), b)
     == Ok(support.new(coefficient: 1_000_000_000_000_001, exponent: -15))
 }
+
+pub fn round_drops_16_places_test() -> Nil {
+  let value = support.parse("0.9007199254740991")
+  assert decimal.round(value, digits: 0, rounding: decimal.HalfEven)
+    == Ok(decimal.one())
+}
+
+pub fn divide_reaches_the_largest_coefficient_test() -> Nil {
+  let largest = support.int(9_007_199_254_740_991)
+  assert decimal.divide(
+      largest,
+      support.int(10),
+      digits: 1,
+      rounding: decimal.Down,
+    )
+    == Ok(support.parse("900719925474099.1"))
+}
+
+pub fn divide_carries_when_the_remainder_reaches_the_divisor_test() -> Nil {
+  assert decimal.divide(
+      decimal.one(),
+      support.int(2),
+      digits: 1,
+      rounding: decimal.Down,
+    )
+    == Ok(support.parse("0.5"))
+}
