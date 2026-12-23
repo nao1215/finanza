@@ -953,16 +953,18 @@ fn checked(
   coefficient: Int,
   exponent: Int,
 ) -> Result(Decimal, ArithmeticError) {
-  let magnitude = int.absolute_value(coefficient)
-  let fits = case magnitude, exponent > 0 {
-    _, _ if exponent < min_exponent || exponent > max_exponent -> False
-    0, _ -> True
-    _, False -> magnitude <= max_safe_coefficient
-    _, True -> magnitude * pow_10(exponent) <= max_safe_coefficient
-  }
-  case fits {
-    True -> Ok(Decimal(coefficient, exponent))
-    False -> Error(PrecisionExceeded)
+  case int.absolute_value(coefficient), exponent > 0 {
+    _, _ if exponent < min_exponent || exponent > max_exponent ->
+      Error(PrecisionExceeded)
+    0, _ -> Ok(Decimal(coefficient, exponent))
+    magnitude, False if magnitude <= max_safe_coefficient ->
+      Ok(Decimal(coefficient, exponent))
+    _, False -> Error(PrecisionExceeded)
+    magnitude, True ->
+      case magnitude * pow_10(exponent) > max_safe_coefficient {
+        True -> Error(PrecisionExceeded)
+        False -> Ok(Decimal(coefficient, exponent))
+      }
   }
 }
 
