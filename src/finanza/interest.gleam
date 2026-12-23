@@ -200,14 +200,15 @@ pub fn payment(
   use _ <- result.try(check_rate(rate))
   use _ <- result.try(check_periods(periods, minimum: 1))
   use _ <- result.try(check_digits(digits))
-  use <- bool.guard(when: decimal.is_zero(rate), return: {
-    use periods <- result.try(int_to_decimal(periods))
-    decimal.divide(
+  use <- bool.lazy_guard(when: decimal.is_zero(rate), return: fn() {
+    decimal.from_int(periods)
+    |> result.replace_error(decimal.PrecisionExceeded)
+    |> result.try(decimal.divide(
       principal,
-      periods,
-      digits: digits,
+      _,
+      digits:,
       rounding: decimal.HalfEven,
-    )
+    ))
     |> result.map_error(ArithmeticFailed)
   })
   // At -1, (1 + rate)^-periods divides by zero.
@@ -330,33 +331,21 @@ fn schedule_row(
     digits: digits,
     rounding: decimal.HalfEven,
   ))
-  case index == periods {
-    // The last row clears whatever rounding has left on the balance.
-    True -> {
-      use payment <- result.try(add_keeping_places(interest, balance))
-      use principal_paid <- result.try(add_keeping_places(
-        payment,
-        decimal.negate(interest),
-      ))
-      use balance <- result.map(decimal.round(
-        decimal.zero(),
-        digits: digits,
-        rounding: decimal.HalfEven,
-      ))
-      Period(index:, payment:, interest:, principal_paid:, balance:)
-    }
-    False -> {
-      use principal_paid <- result.try(add_keeping_places(
-        payment,
-        decimal.negate(interest),
-      ))
-      use balance <- result.map(add_keeping_places(
-        balance,
-        decimal.negate(principal_paid),
-      ))
-      Period(index:, payment:, interest:, principal_paid:, balance:)
-    }
-  }
+  // The last row clears whatever rounding has left on the balance.
+  let last = index == periods
+  use payment <- result.try(case last {
+    True -> add_keeping_places(interest, balance)
+    False -> Ok(payment)
+  })
+  use principal_paid <- result.try(add_keeping_places(
+    payment,
+    decimal.negate(interest),
+  ))
+  use balance <- result.map(case last {
+    True -> decimal.round(decimal.zero(), digits:, rounding: decimal.HalfEven)
+    False -> add_keeping_places(balance, decimal.negate(principal_paid))
+  })
+  Period(index:, payment:, interest:, principal_paid:, balance:)
 }
 
 // `decimal.add` drops a trailing zero from a sum past 2^53 - 1, so this
@@ -376,11 +365,6 @@ fn add_keeping_places(
 }
 
 // Internals ------------------------------------------------------------------
-
-fn int_to_decimal(value: Int) -> Result(Decimal, InterestError) {
-  decimal.from_int(value)
-  |> result.replace_error(ArithmeticFailed(decimal.PrecisionExceeded))
-}
 
 fn check_principal(principal: Decimal) -> Result(Nil, InterestError) {
   use <- bool.guard(

@@ -514,3 +514,36 @@ pub fn effective_annual_rate_rejects_zero_compounds_test() -> Nil {
     )
     == Error(interest.CompoundsOutOfRange)
 }
+
+// Both products have 47 digits, more than the first bounds keep, and lie
+// less than 10^-17 below a half-unit whose lower neighbour is odd. A lower
+// bound that rounded up would reach the half-unit and give .98 and .22.
+pub fn future_value_just_below_a_half_unit_rounds_down_test() -> Nil {
+  let future_value = fn(present, rate) {
+    let assert Ok(value) =
+      interest.future_value(
+        present: support.parse(present),
+        rate_per_period: support.parse(rate),
+        periods: 2,
+        digits: 2,
+      )
+    decimal.to_string(value)
+  }
+  assert future_value("7082465452617.277", "0.407104716530737")
+    == "14022882734979.97"
+  assert future_value("8646832258727.857", "0.859827715964237")
+    == "29909039413440.21"
+}
+
+pub fn payment_at_a_negative_rate_near_minus_one_test() -> Nil {
+  // interest + rest cancels 14 digits, so the first bounds are too coarse
+  // and must not settle the result.
+  let assert Ok(value) =
+    interest.payment(
+      principal: support.parse("5"),
+      rate_per_period: support.parse("-0.96"),
+      periods: 10,
+      digits: 28,
+    )
+  assert decimal.to_string(value) == "0.0000000000000503316480000005"
+}

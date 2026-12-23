@@ -1,5 +1,6 @@
 //// Exact arithmetic on non-negative integers of any size, for
-//// `finanza/decimal` and `finanza/internal/rounded`.
+//// `finanza/decimal` and `finanza/internal/rounded`, and the reading of
+//// one digit, which `finanza/card` shares.
 ////
 //// A coefficient is within 2^53 − 1, so the product of two, or a sum
 //// after one is scaled to the other's exponent, can pass what JavaScript
@@ -34,10 +35,9 @@ pub fn product_digits(a: Int, b: Int) -> List(Int) {
   to_digits(product_limbs(a, b))
 }
 
-/// The exact product of two magnitudes within 2^53 − 1, as its five
-/// limbs, the least significant first.
-///
-pub fn product_limbs(a: Int, b: Int) -> List(Int) {
+// The exact product of two magnitudes within 2^53 − 1, as its five
+// limbs, the least significant first.
+fn product_limbs(a: Int, b: Int) -> List(Int) {
   let #(a0, a1, a2) = split_limbs(a)
   let #(b0, b1, b2) = split_limbs(b)
   let c0 = a0 * b0
@@ -66,6 +66,24 @@ pub fn limbs(magnitude: Int) -> List(Int) {
 ///
 pub fn to_digits(limbs: List(Int)) -> List(Int) {
   list.flat_map(limbs, limb_to_digits(_, limb_digits, []))
+}
+
+/// The value of an ASCII digit.
+///
+pub fn digit_value(character: String) -> Result(Int, Nil) {
+  case character {
+    "0" -> Ok(0)
+    "1" -> Ok(1)
+    "2" -> Ok(2)
+    "3" -> Ok(3)
+    "4" -> Ok(4)
+    "5" -> Ok(5)
+    "6" -> Ok(6)
+    "7" -> Ok(7)
+    "8" -> Ok(8)
+    "9" -> Ok(9)
+    _ -> Error(Nil)
+  }
 }
 
 /// The value of digits listed least significant first, or `Error(Nil)`
@@ -138,19 +156,18 @@ pub fn add(a: #(Int, List(Int)), b: #(Int, List(Int))) -> #(Int, List(Int)) {
 /// `limbs` without the zero limbs at the most significant end.
 ///
 pub fn trim(limbs: List(Int)) -> List(Int) {
-  limbs
-  |> list.reverse
-  |> list.drop_while(fn(limb) { limb == 0 })
-  |> list.reverse
+  limbs |> most_significant_first |> list.reverse
 }
 
 /// How many digits are left once the leading zeros go: 0 for zero.
 ///
 pub fn significant(digits: List(Int)) -> Int {
-  digits
-  |> list.reverse
-  |> list.drop_while(fn(digit) { digit == 0 })
-  |> list.length
+  digits |> most_significant_first |> list.length
+}
+
+// The limbs or digits in the opposite order, without the leading zeros.
+fn most_significant_first(parts: List(Int)) -> List(Int) {
+  parts |> list.reverse |> list.drop_while(fn(part) { part == 0 })
 }
 
 // `scaled` collects the limbs most significant first.
@@ -293,9 +310,8 @@ fn add_scaled(
   }
 }
 
-/// `a - b` for `a >= b`, without leading zero limbs.
-///
-pub fn subtract(a: List(Int), b: List(Int)) -> List(Int) {
+// `a - b` for `a >= b`, without leading zero limbs.
+fn subtract(a: List(Int), b: List(Int)) -> List(Int) {
   let length = int.max(list.length(a), list.length(b))
   trim(borrow_subtract(pad(a, length), pad(b, length), 0, []))
 }

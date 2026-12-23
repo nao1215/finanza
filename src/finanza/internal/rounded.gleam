@@ -18,6 +18,8 @@ import gleam/result
 import finanza/decimal.{type Decimal, type RoundingMode}
 import finanza/internal/limb
 
+const exceeded = Error(decimal.PrecisionExceeded)
+
 /// Returns `a × b` rounded to `digits` places after the decimal point,
 /// with the same result as `decimal.round` gives for the exact product.
 ///
@@ -30,10 +32,7 @@ pub fn multiply(
   digits digits: Int,
   rounding mode: RoundingMode,
 ) -> Result(Decimal, decimal.ArithmeticError) {
-  use <- bool.guard(
-    when: digits < -15 || digits > 28,
-    return: Error(decimal.PrecisionExceeded),
-  )
+  use <- bool.guard(when: out_of_range(digits), return: exceeded)
   let left = int.absolute_value(decimal.coefficient(a))
   let right = int.absolute_value(decimal.coefficient(b))
   let sign = case decimal.is_negative(a) == decimal.is_negative(b) {
@@ -43,7 +42,7 @@ pub fn multiply(
   let exponent = decimal.exponent(a) + decimal.exponent(b)
   // A product within 2^53 - 1 whose exponent is in range is a Decimal
   // already, so `decimal.round` rounds it.
-  let small = case left == 0 || left <= limb.max_safe_coefficient / right {
+  let small = case left <= limb.max_safe_coefficient / right {
     True ->
       decimal.new(
         coefficient: decimal.coefficient(a) * decimal.coefficient(b),
@@ -53,20 +52,15 @@ pub fn multiply(
   }
   case small, left == 0 || right == 0 {
     Ok(exact), _ -> decimal.round(exact, digits:, rounding: mode)
-    Error(Nil), True ->
-      decimal.new(coefficient: 0, exponent: -digits)
-      |> result.replace_error(decimal.PrecisionExceeded)
+    Error(Nil), True -> at_places(0, digits)
     Error(Nil), False ->
       round_digits(
         limb.product_digits(left, right),
-        -digits - exponent,
+        exponent,
         sign,
+        digits,
         mode,
       )
-      |> result.try(fn(coefficient) {
-        decimal.new(coefficient:, exponent: -digits)
-        |> result.replace_error(decimal.PrecisionExceeded)
-      })
   }
 }
 
@@ -81,24 +75,23 @@ pub type Number {
 /// The exact value of a decimal.
 ///
 pub fn from_decimal(value: Decimal) -> Number {
-  number(
-    sign_of(value),
-    limb.limbs(int.absolute_value(decimal.coefficient(value))),
-    decimal.exponent(value),
-  )
+  scaled(decimal.coefficient(value), decimal.exponent(value))
 }
 
 /// The exact value of an integer within 2^53 − 1.
 ///
 pub fn from_int(value: Int) -> Number {
-  number(
-    case value < 0 {
-      True -> -1
-      False -> 1
-    },
-    limb.limbs(int.absolute_value(value)),
-    0,
-  )
+  scaled(value, 0)
+}
+
+// The exact value of `coefficient × 10^exponent`, for a coefficient within
+// 2^53 − 1.
+fn scaled(coefficient: Int, exponent: Int) -> Number {
+  let sign = case coefficient < 0 {
+    True -> -1
+    False -> 1
+  }
+  number(sign, limb.limbs(int.absolute_value(coefficient)), exponent)
 }
 
 fn number(sign: Int, limbs: List(Int), exponent: Int) -> Number {
@@ -152,16 +145,16 @@ pub fn plus(a: Number, b: Number) -> Number {
 
 /// Keeps the `limbs` most significant limbs of the number, dropping the
 /// rest toward zero, or away from zero when `up` is set and a dropped
-/// limb is not zero. `limbs` of 0 keeps every limb.
+/// limb is not zero. `limbs` is 1 or more.
 ///
 pub fn truncate(value: Number, limbs count: Int, up up: Bool) -> Number {
   let length = list.length(value.limbs)
-  case count <= 0 || length <= count {
+  case length <= count {
     True -> value
     False -> {
       let #(dropped, kept) = list.split(value.limbs, length - count)
       let kept = case up && list.any(dropped, fn(limb) { limb != 0 }) {
-        True -> limb.trim(limb.add(#(1, kept), #(1, [1])).1)
+        True -> add_one(kept)
         False -> kept
       }
       // The kept limbs start at the leading one, which is not zero.
@@ -193,10 +186,9 @@ pub fn below(value: Number, exponent: Int) -> Bool {
   is_zero(value) || magnitude(value) <= exponent
 }
 
-/// A bound of the number with at most `limbs` limbs: at most the
-/// number, or at least it when `up` is set.
-///
-pub fn bound(value: Number, limbs count: Int, up up: Bool) -> Number {
+// A bound of the number with at most `limbs` limbs: at most the
+// number, or at least it when `up` is set.
+fn bound(value: Number, limbs count: Int, up up: Bool) -> Number {
   truncate(value, limbs: count, up: up == { value.sign > 0 })
 }
 
@@ -268,7 +260,7 @@ pub fn quotient(a: Number, b: Number, limbs count: Int, up up: Bool) -> Number {
   let exponent = magnitude(a) - magnitude(b) - 7 * count - 1
   let #(whole, remainder, _) = divide_at(a, b, exponent)
   let whole = case up && remainder != [] {
-    True -> limb.trim(limb.add(#(1, whole), #(1, [1])).1)
+    True -> add_one(whole)
     False -> whole
   }
   number(a.sign * b.sign, whole, exponent)
@@ -284,16 +276,13 @@ pub fn divide_round(
   digits digits: Int,
   rounding mode: RoundingMode,
 ) -> Result(Decimal, decimal.ArithmeticError) {
-  use <- bool.guard(
-    when: digits < -15 || digits > 28,
-    return: Error(decimal.PrecisionExceeded),
-  )
-  use <- bool.guard(when: is_zero(a), return: zero_at(digits))
+  use <- bool.guard(when: out_of_range(digits), return: exceeded)
+  use <- bool.guard(when: is_zero(a), return: at_places(0, digits))
   // The quotient has at least magnitude(a) - magnitude(b) + digits
   // digits, so from 17 it is past 2^53 - 1.
   use <- bool.guard(
     when: magnitude(a) - magnitude(b) + digits >= 17,
-    return: Error(decimal.PrecisionExceeded),
+    return: exceeded,
   )
   let sign = a.sign * b.sign
   let #(whole, remainder, divisor) = divide_at(a, b, -digits)
@@ -316,8 +305,7 @@ pub fn divide_round(
       }
   }
   use bump <- result.try(rounding_step(whole % 2, fraction, sign, mode))
-  decimal.new(coefficient: sign * { whole + bump }, exponent: -digits)
-  |> result.replace_error(decimal.PrecisionExceeded)
+  at_places(sign * { whole + bump }, digits)
 }
 
 /// The number rounded to `digits` places, with the same result as
@@ -330,23 +318,18 @@ pub fn round(
   digits digits: Int,
   rounding mode: RoundingMode,
 ) -> Result(Decimal, decimal.ArithmeticError) {
-  use <- bool.guard(
-    when: digits < -15 || digits > 28,
-    return: Error(decimal.PrecisionExceeded),
-  )
-  use <- bool.guard(when: is_zero(value), return: zero_at(digits))
+  use <- bool.guard(when: out_of_range(digits), return: exceeded)
+  use <- bool.guard(when: is_zero(value), return: at_places(0, digits))
   // A value with 17 or more digits at `digits` places is out of range, so
   // its padding is not built.
-  use <- bool.guard(
-    when: magnitude(value) + digits > 16,
-    return: Error(decimal.PrecisionExceeded),
+  use <- bool.guard(when: magnitude(value) + digits > 16, return: exceeded)
+  round_digits(
+    limb.to_digits(value.limbs),
+    value.exponent,
+    value.sign,
+    digits,
+    mode,
   )
-  let dropped = -digits - value.exponent
-  round_digits(limb.to_digits(value.limbs), dropped, value.sign, mode)
-  |> result.try(fn(coefficient) {
-    decimal.new(coefficient:, exponent: -digits)
-    |> result.replace_error(decimal.PrecisionExceeded)
-  })
 }
 
 // The position of the leading digit of a non-zero value: it is below
@@ -355,10 +338,22 @@ fn magnitude(value: Number) -> Int {
   limb.significant(limb.to_digits(value.limbs)) + value.exponent
 }
 
-// Zero at `digits` places, for digits within -15 to 28.
-fn zero_at(digits: Int) -> Result(Decimal, decimal.ArithmeticError) {
-  decimal.new(coefficient: 0, exponent: -digits)
+// Whether a `Decimal` cannot have `digits` places.
+fn out_of_range(digits: Int) -> Bool {
+  digits < -15 || digits > 28
+}
+
+// `coefficient` counted in units of the last of `digits` places.
+fn at_places(
+  coefficient: Int,
+  digits: Int,
+) -> Result(Decimal, decimal.ArithmeticError) {
+  decimal.new(coefficient:, exponent: -digits)
   |> result.replace_error(decimal.PrecisionExceeded)
+}
+
+fn add_one(limbs: List(Int)) -> List(Int) {
+  limb.trim(limb.add(#(1, limbs), #(1, [1])).1)
 }
 
 // The quotient and remainder of a / b, both magnitudes, with the quotient
@@ -379,24 +374,20 @@ fn divide_at(
   #(whole, remainder, divisor)
 }
 
-fn sign_of(value: Decimal) -> Int {
-  use <- bool.guard(when: decimal.is_negative(value), return: -1)
-  1
-}
-
-// Drops the `dropped` least significant of `digits` (listed least
-// significant first), the ones past the places asked for, and rounds
-// what is left, or pads it with zeros when `dropped` is negative.
-// Returns the signed coefficient.
+// Rounds `sign × magnitude × 10^exponent` to `digits` places, for a
+// magnitude given as its digits, least significant first: drops the ones
+// past those places, or pads with zeros when there are fewer.
 fn round_digits(
-  digits: List(Int),
-  dropped: Int,
+  magnitude: List(Int),
+  exponent: Int,
   sign: Int,
+  digits: Int,
   mode: RoundingMode,
-) -> Result(Int, decimal.ArithmeticError) {
+) -> Result(Decimal, decimal.ArithmeticError) {
+  let dropped = -digits - exponent
   let #(removed, kept) = case dropped < 0 {
-    True -> #([], list.append(list.repeat(0, -dropped), digits))
-    False -> list.split(digits, dropped)
+    True -> #([], list.append(list.repeat(0, -dropped), magnitude))
+    False -> list.split(magnitude, dropped)
   }
   use quotient <- result.try(
     limb.digits_value(kept) |> result.replace_error(decimal.PrecisionExceeded),
@@ -417,8 +408,8 @@ fn round_digits(
     leading, _ if leading < 5 -> 1
     _, _ -> 9
   }
-  use bump <- result.map(rounding_step(quotient % 2, fraction, sign, mode))
-  sign * { quotient + bump }
+  use bump <- result.try(rounding_step(quotient % 2, fraction, sign, mode))
+  at_places(sign * { quotient + bump }, digits)
 }
 
 // Whether to round the magnitude up by one, decided by `decimal.round`
@@ -430,10 +421,7 @@ fn rounding_step(
   sign: Int,
   mode: RoundingMode,
 ) -> Result(Int, decimal.ArithmeticError) {
-  use stand_in <- result.try(
-    decimal.new(coefficient: sign * { parity * 10 + fraction }, exponent: -1)
-    |> result.replace_error(decimal.PrecisionExceeded),
-  )
+  use stand_in <- result.try(at_places(sign * { parity * 10 + fraction }, 1))
   use rounded <- result.map(decimal.round(stand_in, digits: 0, rounding: mode))
   int.absolute_value(decimal.coefficient(rounded)) - parity
 }

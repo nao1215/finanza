@@ -13,9 +13,10 @@ import gleam/result
 import gleam/string
 
 import finanza/decimal
+import finanza/internal/limb
 import finanza/internal/rounded
 
-const max_safe_integer: Int = 9_007_199_254_740_991
+const exceeded = Error(ArithmeticFailed(decimal.PrecisionExceeded))
 
 /// A currency: its ISO 4217 code, the number of digits in its minor
 /// unit (2 for cents, 0 for yen), its symbol and its English name.
@@ -208,10 +209,7 @@ pub fn from_minor(
   units: Int,
   in currency: Currency,
 ) -> Result(Money, MoneyError) {
-  use <- bool.guard(
-    when: !valid_exponent(currency),
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
-  )
+  use <- bool.guard(when: !valid_exponent(currency), return: exceeded)
   decimal.new(coefficient: units, exponent: -currency.exponent)
   |> result.replace_error(ArithmeticFailed(decimal.PrecisionExceeded))
   |> result.map(Money(_, currency))
@@ -236,10 +234,7 @@ pub fn to_minor(
   money: Money,
   rounding mode: decimal.RoundingMode,
 ) -> Result(Int, MoneyError) {
-  use <- bool.guard(
-    when: !valid_exponent(money.currency),
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
-  )
+  use <- bool.guard(when: !valid_exponent(money.currency), return: exceeded)
   decimal.round(money.amount, digits: money.currency.exponent, rounding: mode)
   |> result.map(decimal.coefficient)
   |> result.map_error(ArithmeticFailed)
@@ -304,10 +299,7 @@ fn combine(
     || decimal.is_zero(b.amount)
     || decimal.exponent(amount)
     <= int.min(decimal.exponent(a.amount), decimal.exponent(b.amount))
-  use <- bool.guard(
-    when: !places_kept,
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
-  )
+  use <- bool.guard(when: !places_kept, return: exceeded)
   Ok(Money(amount, a.currency))
 }
 
@@ -346,10 +338,7 @@ pub fn multiply(
   by factor: decimal.Decimal,
   rounding mode: decimal.RoundingMode,
 ) -> Result(Money, MoneyError) {
-  use <- bool.guard(
-    when: !valid_exponent(money.currency),
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
-  )
+  use <- bool.guard(when: !valid_exponent(money.currency), return: exceeded)
   rounded.multiply(
     money.amount,
     factor,
@@ -370,10 +359,7 @@ pub fn divide(
   by divisor: decimal.Decimal,
   rounding mode: decimal.RoundingMode,
 ) -> Result(Money, MoneyError) {
-  use <- bool.guard(
-    when: !valid_exponent(money.currency),
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
-  )
+  use <- bool.guard(when: !valid_exponent(money.currency), return: exceeded)
   decimal.divide(
     money.amount,
     divisor,
@@ -438,8 +424,8 @@ pub fn allocate(
   )
   let total_ratio = int.sum(ratios)
   use <- bool.guard(
-    when: total_ratio > max_safe_integer,
-    return: Error(ArithmeticFailed(decimal.PrecisionExceeded)),
+    when: total_ratio > limb.max_safe_coefficient,
+    return: exceeded,
   )
   use units <- result.try(to_minor(money, rounding: decimal.HalfEven))
   let magnitude = int.absolute_value(units)

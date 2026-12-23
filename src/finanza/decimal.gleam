@@ -318,7 +318,6 @@ fn parse_plain_decimal(mantissa: String) -> Result(ParseState, ParseError) {
     zeros: 0,
     fraction_digits: 0,
     saw_dot: False,
-    saw_sign: False,
     saw_digit: False,
   ))
 }
@@ -334,7 +333,6 @@ type ParseState {
     zeros: Int,
     fraction_digits: Int,
     saw_dot: Bool,
-    saw_sign: Bool,
     saw_digit: Bool,
   )
 }
@@ -366,7 +364,7 @@ fn parse_character(
     "-" -> parse_sign(state, next, -1)
     "." -> parse_dot(state, next)
     _ ->
-      case digit_value(character) {
+      case limb.digit_value(character) {
         Ok(value) -> Ok(parse_digit(next, value))
         Error(Nil) ->
           Error(InvalidCharacter(character:, position: state.position))
@@ -376,10 +374,6 @@ fn parse_character(
 
 fn finish_parse(state: ParseState) -> Result(ParseState, ParseError) {
   use <- bool.guard(when: !state.saw_digit, return: Error(NoDigits))
-  use <- bool.guard(
-    when: state.digits > max_safe_coefficient,
-    return: Error(ParsedValueTooLarge),
-  )
   Ok(state)
 }
 
@@ -388,11 +382,8 @@ fn parse_sign(
   next: ParseState,
   sign: Int,
 ) -> Result(ParseState, ParseError) {
-  use <- bool.guard(
-    when: state.position != 0 || state.saw_sign,
-    return: Error(MultipleSigns),
-  )
-  Ok(ParseState(..next, sign:, saw_sign: True))
+  use <- bool.guard(when: state.position != 0, return: Error(MultipleSigns))
+  Ok(ParseState(..next, sign:))
 }
 
 fn parse_dot(
@@ -410,7 +401,7 @@ fn parse_digit(next: ParseState, value: Int) -> ParseState {
   }
   // A zero only counts towards the trailing zeros, so a long run of
   // them does not build a huge integer. Past 2^53 - 1 the digits stay
-  // just above it.
+  // just above it, and `fit_parsed` rejects them.
   let #(digits, zeros) = case value, next.digits {
     0, _ -> #(next.digits, next.zeros + 1)
     _, 0 -> #(value, 0)
@@ -430,22 +421,6 @@ fn append_digit(digits: Int, places: Int, value: Int) -> Int {
   case digits > { max_safe_coefficient - value } / scale {
     True -> too_large
     False -> digits * scale + value
-  }
-}
-
-fn digit_value(character: String) -> Result(Int, Nil) {
-  case character {
-    "0" -> Ok(0)
-    "1" -> Ok(1)
-    "2" -> Ok(2)
-    "3" -> Ok(3)
-    "4" -> Ok(4)
-    "5" -> Ok(5)
-    "6" -> Ok(6)
-    "7" -> Ok(7)
-    "8" -> Ok(8)
-    "9" -> Ok(9)
-    _ -> Error(Nil)
   }
 }
 
@@ -978,16 +953,18 @@ fn checked(
   coefficient: Int,
   exponent: Int,
 ) -> Result(Decimal, ArithmeticError) {
-  let magnitude = int.absolute_value(coefficient)
-  let fits = case magnitude, exponent > 0 {
-    _, _ if exponent < min_exponent || exponent > max_exponent -> False
-    0, _ -> True
-    _, False -> magnitude <= max_safe_coefficient
-    _, True -> magnitude * pow_10(exponent) <= max_safe_coefficient
-  }
-  case fits {
-    True -> Ok(Decimal(coefficient, exponent))
-    False -> Error(PrecisionExceeded)
+  case int.absolute_value(coefficient), exponent > 0 {
+    _, _ if exponent < min_exponent || exponent > max_exponent ->
+      Error(PrecisionExceeded)
+    0, _ -> Ok(Decimal(coefficient, exponent))
+    magnitude, False if magnitude <= max_safe_coefficient ->
+      Ok(Decimal(coefficient, exponent))
+    _, False -> Error(PrecisionExceeded)
+    magnitude, True ->
+      case magnitude * pow_10(exponent) > max_safe_coefficient {
+        True -> Error(PrecisionExceeded)
+        False -> Ok(Decimal(coefficient, exponent))
+      }
   }
 }
 
