@@ -34,10 +34,9 @@ pub fn product_digits(a: Int, b: Int) -> List(Int) {
   to_digits(product_limbs(a, b))
 }
 
-/// The exact product of two magnitudes within 2^53 − 1, as its five
-/// limbs, the least significant first.
-///
-pub fn product_limbs(a: Int, b: Int) -> List(Int) {
+// The exact product of two magnitudes within 2^53 − 1, as its five
+// limbs, the least significant first.
+fn product_limbs(a: Int, b: Int) -> List(Int) {
   let #(a0, a1, a2) = split_limbs(a)
   let #(b0, b1, b2) = split_limbs(b)
   let c0 = a0 * b0
@@ -293,9 +292,8 @@ fn add_scaled(
   }
 }
 
-/// `a - b` for `a >= b`, without leading zero limbs.
-///
-pub fn subtract(a: List(Int), b: List(Int)) -> List(Int) {
+// `a - b` for `a >= b`, without leading zero limbs.
+fn subtract(a: List(Int), b: List(Int)) -> List(Int) {
   let length = int.max(list.length(a), list.length(b))
   trim(borrow_subtract(pad(a, length), pad(b, length), 0, []))
 }

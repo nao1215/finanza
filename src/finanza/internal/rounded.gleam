@@ -193,10 +193,9 @@ pub fn below(value: Number, exponent: Int) -> Bool {
   is_zero(value) || magnitude(value) <= exponent
 }
 
-/// A bound of the number with at most `limbs` limbs: at most the
-/// number, or at least it when `up` is set.
-///
-pub fn bound(value: Number, limbs count: Int, up up: Bool) -> Number {
+// A bound of the number with at most `limbs` limbs: at most the
+// number, or at least it when `up` is set.
+fn bound(value: Number, limbs count: Int, up up: Bool) -> Number {
   truncate(value, limbs: count, up: up == { value.sign > 0 })
 }
 

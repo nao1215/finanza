@@ -32,32 +32,31 @@ pub type Value {
 ///
 pub const precisions: List(Int) = [5, 10]
 
-/// The most limbs, and the largest exponent over seven, of a number the
-/// exact value is computed with. Beyond them the exact value is
-/// `PrecisionExceeded`.
-///
-/// The exact value is only needed when the bounds at 70 digits round
-/// differently: for an exact tie, and otherwise for a value within about
-/// 10^-60 of a half-unit. A payment at a positive rate whose principal ×
-/// rate is a tie is such a value over many periods, and its bounds
-/// settle it without the exact value (see `just_above`); no other inputs
-/// are known to come that close to a half-unit. A tie can only happen when
-/// the exact `(1 + rate)^periods` is short: write `1 + rate` as
-/// `m / 10^k` with `m` not a multiple of 10. For `future_value`, a tie at
-/// `digits` places needs the number of digits of `present × m^periods`
-/// below the rounding place to be at most the power of 2 or of 5 in the
-/// coefficient of `present`, at most 53, so `m^periods` has at most 70
-/// digits. For `present_value`, a tie makes `m^periods` divide
-/// 2 × 10^E × the future value's coefficient for an E of at most 23, so
-/// at most 40 digits (60 for a rate whose `1 + rate` ends in zeros). For
-/// `payment`, with `1 + rate = C / D` in lowest terms, `C^periods -
-/// D^periods` must divide a number below 2 × 10^44, which leaves
-/// `m^periods` at most about 180 digits. For `effective_annual_rate`, a
-/// tie needs `(1 + nominal / compounds)^compounds` to have at most 29
-/// places, so at most 29 compounds, and the numerator then has at most
-/// about 90 digits. 100 limbs, 700 digits, leave room for all of them.
-///
-pub const exact_limbs: Int = 100
+// The most limbs, and the largest exponent over seven, of a number the
+// exact value is computed with. Beyond them the exact value is
+// `PrecisionExceeded`.
+//
+// The exact value is only needed when the bounds at 70 digits round
+// differently: for an exact tie, and otherwise for a value within about
+// 10^-60 of a half-unit. A payment at a positive rate whose principal ×
+// rate is a tie is such a value over many periods, and its bounds
+// settle it without the exact value (see `just_above`); no other inputs
+// are known to come that close to a half-unit. A tie can only happen when
+// the exact `(1 + rate)^periods` is short: write `1 + rate` as
+// `m / 10^k` with `m` not a multiple of 10. For `future_value`, a tie at
+// `digits` places needs the number of digits of `present × m^periods`
+// below the rounding place to be at most the power of 2 or of 5 in the
+// coefficient of `present`, at most 53, so `m^periods` has at most 70
+// digits. For `present_value`, a tie makes `m^periods` divide
+// 2 × 10^E × the future value's coefficient for an E of at most 23, so
+// at most 40 digits (60 for a rate whose `1 + rate` ends in zeros). For
+// `payment`, with `1 + rate = C / D` in lowest terms, `C^periods -
+// D^periods` must divide a number below 2 × 10^44, which leaves
+// `m^periods` at most about 180 digits. For `effective_annual_rate`, a
+// tie needs `(1 + nominal / compounds)^compounds` to have at most 29
+// places, so at most 29 compounds, and the numerator then has at most
+// about 90 digits. 100 limbs, 700 digits, leave room for all of them.
+const exact_limbs: Int = 100
 
 /// Rounds the value half-even to `digits` places: at each precision,
 /// when both bounds round to the same result it is the result, because
