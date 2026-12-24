@@ -88,6 +88,10 @@ When reporting a bug, include:
 - Minimal reproduction code
 - Expected behavior and actual behavior
 
+## AI assistants
+
+You may use an LLM to write a contribution. Do not add a `Co-authored-by:` trailer or a "Generated with" line for an AI tool. A pull request that has one is closed, because it shows this file was not read.
+
 ## License
 
 Contributions to this project are considered to be released under the
